@@ -31,6 +31,11 @@ Phase 1 已依使用者指示視為通過（DECISIONS P-01）；風格參考圖�
 7. Windows 機器：腳本皆為 Node，應可直接執行；`window-all-closed` 已會結束程式。效能數字請以 `node scripts/perf.mjs` 另外記錄到 `PERF.md`（可順便作為 B 級機器量測）。
 
 ## 已完成
+### 保活排程不再被 GitHub 停用（2026-12-15，分支 `fix/keepalive-stay-enabled`）
+- `.github/workflows/supabase-keepalive.yml` 新增 `stay-enabled` job：每天用 API 重新啟用 `supabase-keepalive.yml` 與 `keep-alive.yml`，避免 repo 60 天沒有 commit 時排程被 GitHub 自動停用（最後一次 commit 是 11/2，原本約 2027-01-01 會被停）。
+- 檢查結果：mistwood 的 Supabase 保活（42 次全部成功）與 Render / Vercel 保活（只有 11/22 失敗一次）都正常。
+- 只改 CI 與文件，沒跑 `pnpm check` / e2e。
+
 ### 第二章優化 A、B、C、E（2026-10-25，分支 `feat/ch2-completion`，`docs/CHAPTER_02_REVIEW.md`）
 - **A 取得居民信任**：`quest_forest_004` 由「交微光孢子 ×2」改為三個 talk 目標——菇伯（聽他的顧慮）、菇丁（送一顆微光孢子當夜燈）、菇哨（回答問題，答錯可重來）；三位居民在任務中有專屬對話，談過後提醒去找婆婆。舊存檔進行中的不用遷移（talk 進度從 0 開始，手上的孢子還在）。
 - **B 分散發起人**：倒流的溪水（003）改由菇伯發起與回報、被遺忘的守護者（005）改由莉露；婆婆改為指路。莉露拿到提燈後從花園移到聚落南口（新 NPC `lilu_gate`，`sameAs: lilu`，兩者出現條件互斥）；`NpcDef.sameAs` 讓地圖標記在原本站位不在場時指向新站位。**注意方位**：地圖 +z 是南，迷霧深層在聚落南邊（之前的台詞寫成北口，已更正）。

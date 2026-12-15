@@ -3,7 +3,7 @@
 # 需要兩個 repo Actions secrets：SUPABASE_URL、SUPABASE_PUBLISHABLE_KEY（publishable key 本身是公開的，
 # 放 secret 只是避免寫死在 repo 裡）。
 # 查詢目標：先試 game_config（RLS 允許 anon 讀取），失敗再從 /rest/v1/ 的 OpenAPI 清單找其他可讀的表。
-# 注意：repo 60 天沒有活動時 GitHub 會自動停用排程（到 Actions 頁面按 Enable 即可恢復）。
+# 注意：repo 60 天沒有活動時 GitHub 會自動停用排程；下方 stay-enabled job 每天用 API 重新啟用兩個保活排程。
 name: supabase-keepalive
 
 on:
@@ -60,3 +60,21 @@ jobs:
 
           echo "::error::找不到可讀的資料表，保活查詢失敗"
           exit 1
+
+  # GitHub 會在公開 repo 60 天沒有 commit 時自動停用排程 workflow（2026-12-15 使用者指示修正）。
+  # 每天透過 API 重新啟用這個 repo 的兩個保活排程（keepalive-workflow 套件的 API 模式也是這個做法），
+  # 讓它們不會因為 repo 沒有新 commit 而被停掉。
+  stay-enabled:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: 重新啟用保活排程
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for wf in supabase-keepalive.yml keep-alive.yml; do
+            gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/${wf}/enable"
+            echo "已啟用 ${wf}"
+          done
