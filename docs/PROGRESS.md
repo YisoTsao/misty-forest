@@ -31,6 +31,11 @@ Phase 1 已依使用者指示視為通過（DECISIONS P-01）；風格參考圖�
 7. Windows 機器：腳本皆為 Node，應可直接執行；`window-all-closed` 已會結束程式。效能數字請以 `node scripts/perf.mjs` 另外記錄到 `PERF.md`（可順便作為 B 級機器量測）。
 
 ## 已完成
+### keep-alive 遇 Render 429 改為重試＋警告（2026-12-19，分支 `claude/project-thread-gf6ha5`）
+- 現象：12/17 起 `keep-alive` 約一半失敗，log 都是 `/health` 連續 4 次 HTTP 429；Render 服務未暫停、應用程式日誌無這些請求 → 是 Render 邊緣對 GitHub Actions 共用 IP 限流，不是伺服器故障。
+- 修正：`/health` 改為最多 6 次、間隔 20→100 秒（429 有 Retry-After 就照它）重試；全部 429 只發 `::warning::` 不讓 job 失敗，逾時與 5xx 仍失敗；job 逾時 5→15 分鐘。用本機假伺服器驗過 429→200、全 429、500 三種情況。只改 workflow，未跑 pnpm check / build / e2e。
+- 另外注意：GitHub 實際只每 3～6 小時跑一次（不是每 10 分鐘），保活效果有限；要真的不休眠需改用外部監測服務（如 UptimeRobot / cron-job.org）。
+
 ### 保活排程不再被 GitHub 停用（2026-12-15，分支 `fix/keepalive-stay-enabled`）
 - `.github/workflows/supabase-keepalive.yml` 新增 `stay-enabled` job：每天用 API 重新啟用 `supabase-keepalive.yml` 與 `keep-alive.yml`，避免 repo 60 天沒有 commit 時排程被 GitHub 自動停用（最後一次 commit 是 11/2，原本約 2027-01-01 會被停）。
 - 檢查結果：mistwood 的 Supabase 保活（42 次全部成功）與 Render / Vercel 保活（只有 11/22 失敗一次）都正常。
