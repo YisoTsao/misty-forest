@@ -15,14 +15,40 @@ permissions: {}
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - name: 遊戲伺服器 /health
         run: |
-          # 正在休眠時第一次請求要等伺服器喚醒（最多約 1 分鐘），所以給足時間並重試
-          curl --fail --silent --show-error --max-time 90 --retry 3 --retry-delay 10 --retry-all-errors \
-            https://mistwood-game-server.onrender.com/health
-          echo
+          # 正在休眠時第一次請求要等伺服器喚醒（最多約 1 分鐘），所以給足時間並重試。
+          # 2026-12-17 起 Render 邊緣對 GitHub Actions 共用 IP 間歇回 429（請求沒進到伺服器，Render 日誌無紀錄），
+          # 所以 429 改成拉長間隔重試（有 Retry-After 就照它等），整段都是 429 只記警告、不算失敗；
+          # 其他錯誤（逾時、5xx）仍視為伺服器有問題而失敗。
+          url=https://mistwood-game-server.onrender.com/health
+          code=000
+          for attempt in 1 2 3 4 5 6; do
+            code=$(curl --silent --show-error --max-time 60 --dump-header /tmp/headers --output /tmp/body \
+              --write-out '%{http_code}' "$url" || true)
+            code=${code:-000}
+            echo "第 ${attempt} 次：HTTP ${code}"
+            if [ "$code" -ge 200 ] && [ "$code" -lt 300 ]; then
+              cat /tmp/body; echo
+              exit 0
+            fi
+            [ "$attempt" -eq 6 ] && break
+            wait=$((attempt * 20))
+            if [ "$code" = 429 ]; then
+              ra=$(grep -i '^retry-after:' /tmp/headers | tr -dc '0-9' || true)
+              if [ -n "$ra" ] && [ "$ra" -le 120 ]; then wait=$ra; fi
+            fi
+            sleep "$wait"
+          done
+          echo "--- 最後一次回應標頭 ---"; cat /tmp/headers 2>/dev/null || true
+          if [ "$code" = 429 ]; then
+            echo "::warning::Render 邊緣持續回 429（共用 IP 被限流），這次沒打到伺服器；不視為伺服器故障"
+            exit 0
+          fi
+          echo "::error::遊戲伺服器 /health 失敗（HTTP ${code}）"
+          exit 1
       - name: 網頁
         run: |
           curl --fail --silent --show-error --max-time 30 --retry 2 --retry-all-errors \
